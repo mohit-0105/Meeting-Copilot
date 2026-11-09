@@ -3,6 +3,11 @@
 venv/
 env/
 
+# Environment Variables & Secrets
+.env
+.env.*
+!.env.example
+
 # Python cache & tests
 __pycache__/
 *.py[cod]

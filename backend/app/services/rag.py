@@ -75,7 +75,7 @@ class RAGService:
                     f"Query: {query}\n\n"
                     f"Provide a clear, synthesized answer citing the meeting title and speakers when relevant."
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={self.gemini_key}"
                 async with httpx.AsyncClient(timeout=10.0) as client:
                     resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
                     if resp.status_code == 200:

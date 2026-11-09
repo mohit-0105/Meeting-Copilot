@@ -68,10 +68,10 @@ class Database:
                     VALUES (?, ?, ?, ?, ?)
                 """, (
                     "default_sync",
-                    "Weekly Strategy Sync",
+                    "Welcome Demo Meeting",
                     "active",
                     now_str,
-                    json.dumps(["Review Q4 roadmap", "Supply chain status", "Vendor deep dive"])
+                    json.dumps(["Project Overview", "Key Priorities", "Next Steps"])
                 ))
 
             conn.commit()
@@ -134,12 +134,14 @@ class Database:
                 actions = [dict(r) for r in cursor.fetchall()]
 
                 agenda = json.loads(row["agenda"]) if row["agenda"] else []
+                key_points = json.loads(row["key_points"]) if row["key_points"] else []
                 return {
                     "id": row["id"],
                     "title": row["title"],
                     "status": row["status"],
                     "created_at": row["created_at"],
                     "summary": row["summary"],
+                    "key_points": key_points,
                     "agenda": agenda,
                     "segments": segments,
                     "action_items": actions

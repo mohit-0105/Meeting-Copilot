@@ -55,7 +55,7 @@ class CopilotService:
                     f"Provide a concise, accurate answer based strictly on what was said. "
                     f"Include any relevant timestamp references (e.g. ['00:15']) mentioned in the transcript."
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={self.gemini_key}"
                 async with httpx.AsyncClient(timeout=10.0) as client:
                     resp = await client.post(
                         url,
@@ -116,8 +116,8 @@ class CopilotService:
             answer = f"According to the meeting record: " + " ".join(matched_points[:2])
         else:
             answer = (
-                "Based on the discussion so far, the team discussed supply chain challenges "
-                "and Sarah scheduled a deep dive for tomorrow at 2 PM to resolve it."
+                "Based on the discussion so far, the team discussed roadmap execution, "
+                "key deliverables, and upcoming milestones."
             )
 
         refs = [seg.get("timestamp", "00:00") for seg in recent_segments[:2]] if recent_segments else ["00:15", "00:40"]
@@ -153,7 +153,7 @@ class CopilotService:
             return ActionItem(
                 id=f"act_{uuid.uuid4().hex[:6]}",
                 title=f"Action: {cleaned_title}",
-                assignee=speaker if speaker != "Unknown" else "Sarah K.",
+                assignee=speaker if speaker != "Unknown" else "Team",
                 due_date=due_date,
                 status="pending"
             )
@@ -181,7 +181,7 @@ class CopilotService:
                     f"- 'summary': string (2-3 sentence executive summary)\n"
                     f"- 'key_points': list of 3-5 strings with key takeaways and decisions"
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={self.gemini_key}"
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
                     if resp.status_code == 200:
@@ -246,15 +246,15 @@ class CopilotService:
                     key_points.append(f"{speaker}: {text}")
         if not key_points:
             key_points = [
-                "Project Gamma API integration is progressing normally.",
-                "International logistics bottleneck identified as a critical dependency.",
-                "Sarah K. convened a working group for tomorrow at 2 PM."
+                "Team reviewed the current roadmap and delivery timeline.",
+                "Key architectural and integration dependencies were identified.",
+                "Action items and next steps were aligned across stakeholders."
             ]
 
         return MeetingSummary(
             meeting_id=meeting_id,
             title=title,
-            summary=f"Strategic sync on '{title}' focusing on roadmap execution, key deliverables, and cross-team alignment.",
+            summary=f"Executive sync on '{title}' focusing on roadmap execution, key deliverables, and cross-team alignment.",
             key_points=key_points,
             action_items=action_items
         )
@@ -313,7 +313,7 @@ class CopilotService:
         # Most common topics (keywords)
         top_keywords = [w.capitalize() for w, _ in Counter(all_words).most_common(5)]
         if not top_keywords:
-            top_keywords = ["Strategy", "Roadmap", "Integration", "Logistics"]
+            top_keywords = ["General Discussion"]
 
         # Calculate estimated duration
         total_seconds = sum(s.talk_time_seconds for s in speaker_stats)
@@ -401,8 +401,8 @@ class CopilotService:
 
         if not nudges:
             nudges = [
-                "Prompt quiet participants for input on the current proposal.",
-                "Verify if the current timeline aligns with product launch goals."
+                "Check if everyone is aligned on the current priorities.",
+                "Confirm if there are any remaining blockers before adjourning."
             ]
         return nudges[:3]
 

@@ -6,30 +6,34 @@ An intelligent, AI-powered meeting assistant designed to capture, transcribe, su
 
 ## 📌 Overview
 
-**Meeting Copilot** acts as your personal AI note-taker and context assistant during virtual or in-person meetings. By integrating real-time speech recognition, LLM-powered conversation intelligence, and vector-based semantic search, Meeting Copilot ensures you never miss a decision, action item, or critical detail again.
+**Meeting Copilot** acts as your personal AI note-taker and context assistant during virtual or in-person meetings. By integrating persistent live speech-to-text streaming, LLM-powered conversation intelligence via Google Gemini, and cross-meeting semantic search (RAG), Meeting Copilot ensures you never miss a decision, action item, or critical detail again.
 
 ---
 
 ## ✨ Key Features
 
-### 1. 🎧 Live Transcription & Audio Stream Processing
-- **Real-Time Speech-to-Text (STT):** High-accuracy live transcription using OpenAI Whisper / Deepgram.
-- **Speaker Diarization:** Multi-speaker identification to track who said what.
-- **Noise Suppression & Audio Processing:** Web Audio API filtering for crisp capture.
+### 1. 🎧 Live Streaming Speech-to-Text (STT) & Audio Processing
+- **Persistent Live WebSocket Streaming:** Continuous low-latency audio streaming directly into Deepgram Nova-2 via `wss://api.deepgram.com/v1/listen`.
+- **Automatic Codec Detection:** Native WebM/Opus streaming from the browser (250ms timeslices) with no client-side PCM conversion overhead.
+- **Speaker Diarization:** Real-time multi-speaker identification with dynamic speaker-colored visual badges.
+- **Graceful Fallback:** Automatic degradation to OpenAI Whisper or realistic local simulation if external STT keys are not provided.
 
 ### 2. 🤖 In-Meeting AI Copilot
-- **Live Q&A Assistant:** Ask the AI questions about topics discussed earlier in the current meeting.
-- **Context-Aware Suggestions:** Live prompt nudges for missed topics, follow-up questions, or technical terminology checks.
-- **Instant Search:** Quick semantic lookup across current and past meeting archives.
+- **Live Q&A Assistant:** Ask the AI questions about topics discussed during the live meeting; powered by Google Gemini (`gemini-3.5-flash`).
+- **Context Citations:** Answers include clickable timestamp references matching the exact moment words were spoken.
+- **Proactive Facilitator Nudges:** Automated prompt banners suggesting follow-ups, agenda checks, and contingency clarifications.
 
 ### 3. 📝 Automated Summaries & Action Items
-- **Executive Summaries:** Bulleted meeting summaries categorized by key discussion points.
-- **Action Item Extraction:** Auto-detected action items complete with assigned owners, context, and deadline tags.
-- **Sentiment & Engagement Analysis:** Overview of team alignment, key decisions, and consensus.
+- **Automated Action Item Extraction:** Heuristic and LLM-powered extraction with assignees, context, and deadline tags.
+- **Interactive Checklist:** Mark action items as pending/completed in real-time with instant SQLite synchronization.
+- **Executive Summaries:** Comprehensive meeting summaries with key takeaways upon ending a meeting.
+- **Multi-Format Export:** Instant export to Markdown and styled HTML reports.
 
-### 4. 📁 Meeting Archive & Knowledge Base
-- **Vector Search (RAG):** Retrieve past meeting context using natural language search across all transcripts.
-- **Multi-Format Export:** Export notes directly to Markdown, PDF, Notion, Slack, or Google Docs.
+### 4. 🗂️ Multi-View Dashboard & Knowledge Base
+- **Active Live Meeting:** Real-time audio stream recording, editable meeting titles, transcript feed, and live Copilot panel.
+- **Past Meetings Archive:** Searchable catalog of historical meetings with detailed view modals and quick deletion.
+- **Recordings & File Upload:** Upload pre-recorded audio files (`.wav`, `.mp3`, `.webm`, `.m4a`) for automatic transcription and indexing.
+- **Global Knowledge Base (RAG):** Natural language cross-meeting search powered by Gemini with precise meeting references.
 
 ---
 
@@ -37,27 +41,24 @@ An intelligent, AI-powered meeting assistant designed to capture, transcribe, su
 
 ```mermaid
 graph TD
-    User([User / Browser]) <-->|WebSockets / Audio Stream| FE[Frontend: Next.js + React]
-    FE <-->|REST / WebSocket| BE[Backend API: FastAPI / Python]
-    BE <-->|Audio Processing| STT[STT Engine: Whisper / Deepgram]
-    BE <-->|RAG & Copilot Queries| LLM[LLM Engine: Google Gemini / OpenAI]
-    BE <-->|Vectors & Transcripts| DB[(Vector DB: Qdrant / PostgreSQL + pgvector)]
+    User([User / Browser]) <-->|WebSockets 250ms chunks| FE[Frontend: Next.js + React 19]
+    FE <-->|REST & WebSocket| BE[Backend API: FastAPI / Python 3.11]
+    BE <-->|Persistent WebSocket Stream| STT[STT: Deepgram Nova-2 / Whisper]
+    BE <-->|Q&A, Summaries & RAG| LLM[LLM: Google Gemini 3.5 Flash]
+    BE <-->|Persistent Storage| DB[(SQLite: meetings.db)]
 ```
 
 ### 🎨 Frontend
-- **Framework:** Next.js (React 19, TypeScript)
-- **Styling:** Modern UI with CSS Modules / Tailwind CSS, dark mode design system
-- **Audio & Realtime:** Web Audio API, WebSockets / Socket.io client
+- **Framework:** Next.js 16 (App Router, Turbopack, React 19, TypeScript)
+- **Styling:** Tailwind CSS with modern dark/light system architecture
+- **Realtime Audio:** Web Audio API & MediaRecorder streaming 250ms WebM/Opus slices over WebSocket
 
 ### ⚡ Backend
-- **Framework:** FastAPI / Python (or Node.js TypeScript API gateway)
-- **Realtime Server:** WebSockets / SSE (Server-Sent Events) for live transcript streaming
-- **AI Orchestration:** LangChain / LlamaIndex, Google Gemini API / OpenAI API
-
-### 💾 Data & Storage
-- **Database:** PostgreSQL (with `pgvector`) or SQLite for local metadata
-- **Vector Database:** Qdrant / Chroma / Pinecone for meeting transcript embeddings
-- **Audio Storage:** Local file storage / AWS S3 for audio snippet recordings
+- **Framework:** FastAPI / Python 3.11 (Async / Uvicorn)
+- **Realtime Server:** Persistent WebSockets with broadcast ConnectionManager
+- **STT Engine:** Deepgram Nova-2 live streaming WebSocket (`websockets` library) + Whisper REST fallback
+- **AI Intelligence:** Google Gemini (`gemini-3.5-flash`) REST API for Copilot Q&A, RAG, and executive summaries
+- **Database:** SQLite with async thread-safe execution via `aiosqlite` pattern
 
 ---
 
@@ -65,23 +66,42 @@ graph TD
 
 ```
 Meeting-Copilot/
-├── api/                  # OpenAPI / Swagger specifications & contracts
-├── architecture/         # System design diagrams, specs, & architectural docs
-├── backend/              # FastAPI backend (STT pipeline, LLM orchestration, RAG)
+├── api/
+│   ├── CONTRACT.md           # WebSocket & REST API schema contract
+│   └── types.ts              # Shared TypeScript data models
+├── backend/
 │   ├── app/
-│   │   ├── api/          # REST & WebSocket routes
-│   │   ├── core/         # Config, security, database setups
-│   │   ├── services/     # STT, LLM summarizer, action item parser
-│   │   └── models/       # Pydantic schemas & DB models
-│   └── tests/
-├── frontend/             # Next.js web application
+│   │   ├── api/
+│   │   │   ├── routes.py     # Meeting CRUD, audio upload, export, search
+│   │   │   └── websocket.py  # Live meeting WebSocket & STT streamer
+│   │   ├── core/
+│   │   │   └── config.py     # Pydantic environment settings
+│   │   ├── db/
+│   │   │   └── database.py   # SQLite connection & schema management
+│   │   ├── models/
+│   │   │   └── schemas.py    # Pydantic request/response schemas
+│   │   └── services/
+│   │       ├── copilot.py    # Q&A, action item detection, summary generation
+│   │       ├── rag.py        # Cross-meeting semantic query engine
+│   │       └── stt.py        # DeepgramLiveSession streaming & transcription
+│   ├── tests/
+│   │   └── test_api.py       # Pytest backend test suite (6 tests)
+│   └── requirements.txt
+├── frontend/
 │   ├── src/
-│   │   ├── components/   # Live recorder, transcript feed, copilot panel
-│   │   ├── hooks/        # Web Audio API & WebSocket hooks
-│   │   └── pages/app/    # Dashboard, active meeting view, analytics
-├── docker/               # Dockerfile and docker-compose configurations
-├── docs/                 # User guides and developer setup guides
-└── tests/                # Integration and end-to-end test suites
+│   │   ├── app/
+│   │   │   └── page.tsx      # Main application with multi-view navigation
+│   │   ├── components/
+│   │   │   ├── PastMeetingsView.tsx   # Historical meetings explorer
+│   │   │   ├── KnowledgeBaseView.tsx  # Cross-meeting Gemini RAG search
+│   │   │   └── AudioUploadView.tsx    # Audio file uploader & indexer
+│   │   ├── hooks/
+│   │   │   ├── useAudioRecorder.ts    # MediaRecorder live audio capture
+│   │   │   └── useMeetingWebSocket.ts # Meeting WebSocket client
+│   │   └── types/
+│   │       └── meeting.ts             # Frontend TypeScript types
+│   └── package.json
+└── docker/                   # Dockerfiles and docker-compose setup
 ```
 
 ---
@@ -91,32 +111,54 @@ Meeting-Copilot/
 ### Prerequisites
 - **Node.js** >= 18.x
 - **Python** >= 3.10
-- **Docker** (Optional, for running database & vector services)
-- API Keys for **Gemini / OpenAI** and **Deepgram / Whisper**
+- API Keys:
+  - **Google Gemini API Key** (`GEMINI_API_KEY`)
+  - **Deepgram API Key** (`DEEPGRAM_API_KEY`)
 
-### Quick Setup
+### Configuration
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/mohit-0105/Meeting-Copilot.git
-   cd Meeting-Copilot
-   ```
+Create a `.env` file in the `backend/` directory:
 
-2. **Backend Setup:**
+```env
+HOST=0.0.0.0
+PORT=8000
+DEBUG=True
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+# STT & LLM Configuration ("auto", "deepgram", "gemini", or "mock")
+STT_PROVIDER=auto
+DEEPGRAM_API_KEY=your_deepgram_api_key_here
+
+LLM_PROVIDER=auto
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+### Running Locally
+
+1. **Backend:**
    ```bash
    cd backend
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
+   python -m venv ../.venv
+   source ../.venv/bin/activate
    pip install -r requirements.txt
-   uvicorn app.main:app --reload
+   uvicorn app.main:app --reload --port 8000
    ```
 
-3. **Frontend Setup:**
+2. **Frontend:**
    ```bash
-   cd ../frontend
+   cd frontend
    npm install
    npm run dev
    ```
+
+3. Open **`http://localhost:3000`** in your browser.
+
+### Running Tests
+
+```bash
+cd backend
+PYTHONPATH=. ../.venv/bin/pytest tests/
+```
 
 ---
 

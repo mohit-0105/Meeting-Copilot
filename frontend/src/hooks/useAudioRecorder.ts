@@ -4,12 +4,12 @@ import { useState, useRef, useCallback } from "react";
 
 interface UseAudioRecorderProps {
   onChunkAvailable?: (base64Data: string, format: string) => void;
-  timeslice?: number; // Milliseconds between chunks (default: 3000ms)
+  timeslice?: number; // Milliseconds between chunks (default: 250ms for live streaming)
 }
 
 export function useAudioRecorder({
   onChunkAvailable,
-  timeslice = 3000,
+  timeslice = 250,
 }: UseAudioRecorderProps = {}) {
   const [isRecording, setIsRecording] = useState(false);
   const [error, setError] = useState<string | null>(null);
