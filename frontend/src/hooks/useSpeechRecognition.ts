@@ -55,6 +55,7 @@ export function useSpeechRecognition({
         };
 
         recognition.onerror = (event: any) => {
+          // Show a user‑friendly error instead of console.warn
           if (event.error !== "no-speech") {
             setError(event.error);
           }
@@ -89,7 +90,8 @@ export function useSpeechRecognition({
         recognitionRef.current.start();
         setIsListening(true);
       } catch (err: any) {
-        console.warn("Speech recognition already running:", err);
+        // Show a friendly error instead of console.warn
+        setError(err?.message || "Unable to start speech recognition");
       }
     }
   }, []);
@@ -113,3 +115,4 @@ export function useSpeechRecognition({
     stopListening,
   };
 }
+

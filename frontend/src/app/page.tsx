@@ -12,8 +12,18 @@ export default function MeetingCopilot() {
   const [queryInput, setQueryInput] = useState("");
   const [meetingSummary, setMeetingSummary] = useState<MeetingSummary | null>(null);
   const [isEnding, setIsEnding] = useState(false);
-  const [speakerName, setSpeakerName] = useState("You");
-  const [autoSpeakTTS, setAutoSpeakTTS] = useState(false);
+  const [speakerName, setSpeakerName] = useState(() => {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem("meetingCopilotSpeaker") || "You";
+  }
+  return "You";
+});
+  const [language, setLanguage] = useState(() => {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem("meetingCopilotLang") || "en-US";
+  }
+  return "en-US";
+});
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
   // WebSocket hook
@@ -156,7 +166,7 @@ export default function MeetingCopilot() {
             <input
               type="text"
               value={speakerName}
-              onChange={(e) => setSpeakerName(e.target.value)}
+              onChange={(e) => { const name = e.target.value; setSpeakerName(name); if (typeof window !== "undefined") { localStorage.setItem('meetingCopilotSpeaker', name); } }}
               className="w-full px-2.5 py-1.5 text-xs bg-slate-800 border border-slate-700 rounded text-white focus:outline-none focus:border-blue-500"
             />
           </div>
