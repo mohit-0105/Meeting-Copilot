@@ -135,3 +135,36 @@ def test_end_meeting_and_multi_format_export():
     # Clean up / Delete Meeting
     del_res = client.delete(f"/api/meetings/{meeting_id}")
     assert del_res.status_code == 200
+
+def test_ml_models_and_metrics():
+    from app.ml import action_classifier, sentiment_classifier, textrank_summarizer, topic_extractor
+
+    is_act, prob = action_classifier.predict("I will prepare the comparative vendor report before tomorrow.")
+    assert is_act is True
+    assert prob > 0.5
+
+    sent, _ = sentiment_classifier.predict_meeting([
+        {"text": "Great job everyone, the launch went smoothly!"}
+    ])
+    assert sent in {"positive", "collaborative", "neutral", "urgent"}
+
+    summary = textrank_summarizer.summarize([
+        {"speaker": "Speaker 1", "text": "We need to finalize the API contract by Friday."},
+        {"speaker": "Speaker 2", "text": "The database migration completed cleanly with zero downtime."},
+        {"speaker": "Speaker 1", "text": "Let's review the API contract and latency benchmarks."},
+    ], top_k=2)
+    assert len(summary) == 2
+
+    topics = topic_extractor.extract_topics([
+        {"text": "Deepgram WebSocket streaming and FastAPI latency optimization"},
+        {"text": "Semantic retrieval with TF-IDF and cosine similarity"},
+        {"text": "Database schema updates and API contract validation"},
+    ])
+    assert len(topics) >= 1
+
+    res = client.get("/api/ml/metrics")
+    assert res.status_code == 200
+    data = res.json()
+    assert "action_item_classifier" in data
+    assert "sentiment_classifier" in data
+    assert "semantic_retriever" in data

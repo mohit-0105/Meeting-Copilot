@@ -22,6 +22,8 @@ gantt
     Vector DB & RAG Search           :done, p5, after p4, 21d
     section Phase 6: Production
     Integrations, Exports & Deploy   :done, p6, after p5, 14d
+    section Phase 7: Live Streaming & UI
+    Deepgram Live & Multi-View UI    :done, p7, after p6, 7d
 ```
 
 ---
@@ -100,3 +102,20 @@ gantt
   - Single-command orchestration via `docker-compose.yml`.
 - [x] **Automated CI/CD Pipeline**
   - GitHub Actions automated testing workflow in `.github/workflows/ci.yml`.
+
+---
+
+### 🎙️ Phase 7: Live Audio Streaming & Full UI Navigation Upgrade
+- [x] **Deepgram Live Streaming Overhaul**
+  - Persistent WebSocket connection per meeting session (`wss://api.deepgram.com/v1/listen`).
+  - Native WebM/Opus streaming with 250ms chunks, removing REST chunk corruption issues.
+  - Automatic diarization and live interim transcript handling.
+- [x] **Multi-View Next.js Dashboard**
+  - Built and wired `PastMeetingsView`, `KnowledgeBaseView`, and `AudioUploadView`.
+  - Added dynamic meeting ID generation, editable meeting titles, and meeting switcher.
+  - Replaced hardcoded speaker color maps with string-hash dynamic palette distribution.
+- [x] **Production Polish & Mock Data Clean-up**
+  - Upgraded generative AI queries to `gemini-3.5-flash` for low-latency live Q&A.
+  - Purged hardcoded references to "Sarah K." and "Project Gamma" from copilot and database.
+  - Fixed FastAPI query parameter deprecation (`regex` -> `pattern`).
+  - Added `.env*` safety rules to root `.gitignore` to prevent secret leakage.

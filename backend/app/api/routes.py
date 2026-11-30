@@ -258,21 +258,23 @@ async def upload_meeting_audio(meeting_id: str, file: UploadFile = File(...)):
     new_segments: List[TranscriptSegment] = []
     detected_actions = 0
 
-    for i in range(1, 4):
-        time_str = f"0{i}:00"
-        seg = await stt_service.transcribe_chunk(b64_data, current_time_str=time_str)
-        if seg:
-            seg_dict = seg.model_dump()
-            manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
-            await db.save_segment(meeting_id, seg_dict)
-            new_segments.append(seg)
-            
-            action = await copilot_service.detect_action_item(seg.text, seg.speaker)
-            if action:
-                act_dict = action.model_dump()
-                manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
-                await db.save_action_item(meeting_id, act_dict)
-                detected_actions += 1
+    seg = await stt_service.transcribe_chunk(
+        b64_data,
+        current_time_str="00:00",
+        audio_format="audio/webm" if (file.filename and file.filename.endswith(".webm")) else "audio/wav"
+    )
+    if seg:
+        seg_dict = seg.model_dump()
+        manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
+        await db.save_segment(meeting_id, seg_dict)
+        new_segments.append(seg)
+        
+        action = await copilot_service.detect_action_item(seg.text, seg.speaker)
+        if action:
+            act_dict = action.model_dump()
+            manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
+            await db.save_action_item(meeting_id, act_dict)
+            detected_actions += 1
 
     return AudioUploadResponse(
         meeting_id=meeting_id,
@@ -287,7 +289,7 @@ async def upload_meeting_audio(meeting_id: str, file: UploadFile = File(...)):
 # ==========================================
 
 @router.get("/meetings/{meeting_id}/export")
-async def export_meeting(meeting_id: str, format: str = Query("markdown", regex="^(markdown|json|html)$")):
+async def export_meeting(meeting_id: str, format: str = Query("markdown", pattern="^(markdown|json|html)$")):
     meeting = await db.get_meeting(meeting_id)
     if not meeting:
         raise HTTPException(status_code=404, detail="Meeting not found")
@@ -300,10 +302,19 @@ async def export_meeting(meeting_id: str, format: str = Query("markdown", regex=
         return meeting
 
     if format == "html":
-        key_points = meeting.get("key_points") or [
-            "Project roadmap and timeline review completed.",
-            "Action items assigned for upcoming deliverables."
-        ]
+        raw_kp = meeting.get("key_points")
+        if isinstance(raw_kp, str):
+            try:
+                key_points = json.loads(raw_kp)
+            except Exception:
+                key_points = [raw_kp]
+        elif isinstance(raw_kp, list) and raw_kp:
+            key_points = raw_kp
+        else:
+            key_points = [
+                "Project roadmap and timeline review completed.",
+                "Action items assigned for upcoming deliverables."
+            ]
         html_content = copilot_service.export_html(
             meeting_title=meeting["title"],
             meeting_id=meeting["id"],
@@ -368,3 +379,9 @@ async def notify_slack(meeting_id: str, payload: SlackWebhookRequest):
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to post to Slack: {str(e)}")
+
+@router.get("/ml/metrics")
+async def get_ml_metrics():
+    """Returns cross-validation & retrieval evaluation metrics for all local ML models."""
+    from app.ml.train_and_eval import evaluate_models
+    return evaluate_models()

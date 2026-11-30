@@ -68,10 +68,10 @@ class Database:
                     VALUES (?, ?, ?, ?, ?)
                 """, (
                     "default_sync",
-                    "Weekly Strategy Sync",
+                    "Welcome Demo Meeting",
                     "active",
                     now_str,
-                    json.dumps(["Review Q4 roadmap", "Supply chain status", "Vendor deep dive"])
+                    json.dumps(["Project Overview", "Key Priorities", "Next Steps"])
                 ))
 
             conn.commit()
@@ -134,12 +134,14 @@ class Database:
                 actions = [dict(r) for r in cursor.fetchall()]
 
                 agenda = json.loads(row["agenda"]) if row["agenda"] else []
+                key_points = json.loads(row["key_points"]) if row["key_points"] else []
                 return {
                     "id": row["id"],
                     "title": row["title"],
                     "status": row["status"],
                     "created_at": row["created_at"],
                     "summary": row["summary"],
+                    "key_points": key_points,
                     "agenda": agenda,
                     "segments": segments,
                     "action_items": actions
@@ -287,6 +289,21 @@ class Database:
                     ORDER BY ts.rowid DESC
                     LIMIT 20
                 """, (f"%{query}%",))
+                return [dict(r) for r in cursor.fetchall()]
+        return await asyncio.to_thread(_sync)
+
+    async def get_all_segments_with_meeting(self, limit: int = 500) -> List[dict]:
+        """Fetches stored transcript segments with meeting metadata for semantic vector retrieval."""
+        def _sync():
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT ts.id, ts.meeting_id, m.title as meeting_title, ts.speaker, ts.text, ts.timestamp
+                    FROM transcript_segments ts
+                    JOIN meetings m ON ts.meeting_id = m.id
+                    ORDER BY ts.rowid DESC
+                    LIMIT ?
+                """, (limit,))
                 return [dict(r) for r in cursor.fetchall()]
         return await asyncio.to_thread(_sync)
 

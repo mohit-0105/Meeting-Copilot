@@ -15,6 +15,7 @@ from app.models.schemas import (
     AgendaCheckResponse
 )
 from app.core.config import settings
+from app.ml import action_classifier, sentiment_classifier, textrank_summarizer, topic_extractor
 
 logger = logging.getLogger("meeting-copilot.copilot")
 
@@ -55,7 +56,7 @@ class CopilotService:
                     f"Provide a concise, accurate answer based strictly on what was said. "
                     f"Include any relevant timestamp references (e.g. ['00:15']) mentioned in the transcript."
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={self.gemini_key}"
                 async with httpx.AsyncClient(timeout=10.0) as client:
                     resp = await client.post(
                         url,
@@ -116,8 +117,8 @@ class CopilotService:
             answer = f"According to the meeting record: " + " ".join(matched_points[:2])
         else:
             answer = (
-                "Based on the discussion so far, the team discussed supply chain challenges "
-                "and Sarah scheduled a deep dive for tomorrow at 2 PM to resolve it."
+                "Based on the discussion so far, the team discussed roadmap execution, "
+                "key deliverables, and upcoming milestones."
             )
 
         refs = [seg.get("timestamp", "00:00") for seg in recent_segments[:2]] if recent_segments else ["00:15", "00:40"]
@@ -129,35 +130,36 @@ class CopilotService:
 
     async def detect_action_item(self, text: str, speaker: str = "Unknown") -> Optional[ActionItem]:
         """
-        Analyzes a segment for potential action items, assignees, and deadlines.
+        Uses a trained TF-IDF + LogisticRegression classifier to detect action items,
+        then extracts deadline entities via regex.
         """
+        is_action, confidence = action_classifier.predict(text)
+        if not is_action:
+            return None
+
         lowered = text.lower()
-        trigger_keywords = ["schedule", "follow up", "will do", "need to", "action item", "todo", "assign", "prepare", "review"]
-        
-        if any(keyword in lowered for keyword in trigger_keywords):
-            due_date = "Next Sync"
-            if "tomorrow" in lowered:
-                due_date = "Tomorrow"
-                time_match = re.search(r"(\d{1,2}\s*(?:am|pm|:00))", lowered)
-                if time_match:
-                    due_date += f" at {time_match.group(1).upper()}"
-            elif "by next week" in lowered or "next week" in lowered:
-                due_date = "Next Week"
-            elif "by friday" in lowered or "friday" in lowered:
-                due_date = "Friday EOD"
+        due_date = "Next Sync"
+        if "tomorrow" in lowered:
+            due_date = "Tomorrow"
+            time_match = re.search(r"(\d{1,2}\s*(?:am|pm|:00))", lowered)
+            if time_match:
+                due_date += f" at {time_match.group(1).upper()}"
+        elif "by next week" in lowered or "next week" in lowered:
+            due_date = "Next Week"
+        elif "by friday" in lowered or "friday" in lowered:
+            due_date = "Friday EOD"
 
-            cleaned_title = text.strip()
-            if len(cleaned_title) > 60:
-                cleaned_title = cleaned_title[:57] + "..."
+        cleaned_title = text.strip()
+        if len(cleaned_title) > 60:
+            cleaned_title = cleaned_title[:57] + "..."
 
-            return ActionItem(
-                id=f"act_{uuid.uuid4().hex[:6]}",
-                title=f"Action: {cleaned_title}",
-                assignee=speaker if speaker != "Unknown" else "Sarah K.",
-                due_date=due_date,
-                status="pending"
-            )
-        return None
+        return ActionItem(
+            id=f"act_{uuid.uuid4().hex[:6]}",
+            title=f"Action: {cleaned_title}",
+            assignee=speaker if speaker != "Unknown" else "Team",
+            due_date=due_date,
+            status="pending"
+        )
 
     async def generate_summary(
         self,
@@ -181,7 +183,7 @@ class CopilotService:
                     f"- 'summary': string (2-3 sentence executive summary)\n"
                     f"- 'key_points': list of 3-5 strings with key takeaways and decisions"
                 )
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={self.gemini_key}"
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash:generateContent?key={self.gemini_key}"
                 async with httpx.AsyncClient(timeout=15.0) as client:
                     resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
                     if resp.status_code == 200:
@@ -236,25 +238,19 @@ class CopilotService:
             except Exception as e:
                 logger.error(f"OpenAI summary generation failed: {e}")
 
-        # Fallback dynamic summary
-        key_points = []
-        if segments:
-            for s in segments[:4]:
-                speaker = s.get("speaker", "Attendee")
-                text = s.get("text", "")
-                if text:
-                    key_points.append(f"{speaker}: {text}")
+        # Local ML Extractive Summary (TextRank Power Iteration)
+        key_points = textrank_summarizer.summarize(segments, top_k=4)
         if not key_points:
             key_points = [
-                "Project Gamma API integration is progressing normally.",
-                "International logistics bottleneck identified as a critical dependency.",
-                "Sarah K. convened a working group for tomorrow at 2 PM."
+                "Team reviewed the current roadmap and delivery timeline.",
+                "Key architectural and integration dependencies were identified.",
+                "Action items and next steps were aligned across stakeholders."
             ]
 
         return MeetingSummary(
             meeting_id=meeting_id,
             title=title,
-            summary=f"Strategic sync on '{title}' focusing on roadmap execution, key deliverables, and cross-team alignment.",
+            summary=f"Executive sync on '{title}' focusing on roadmap execution, key deliverables, and cross-team alignment.",
             key_points=key_points,
             action_items=action_items
         )
@@ -310,10 +306,8 @@ class CopilotService:
         # Sort speakers by talk time descending
         speaker_stats.sort(key=lambda s: s.talk_time_percentage, reverse=True)
 
-        # Most common topics (keywords)
-        top_keywords = [w.capitalize() for w, _ in Counter(all_words).most_common(5)]
-        if not top_keywords:
-            top_keywords = ["Strategy", "Roadmap", "Integration", "Logistics"]
+        # Unsupervised Topic Modeling (NMF over TF-IDF)
+        top_keywords = topic_extractor.extract_topics(segments, top_n=5)
 
         # Calculate estimated duration
         total_seconds = sum(s.talk_time_seconds for s in speaker_stats)
@@ -321,13 +315,9 @@ class CopilotService:
         seconds = total_seconds % 60
         duration_str = f"{minutes:02d}:{seconds:02d}"
 
-        # Sentiment heuristics
-        full_text = " ".join(s.get("text", "") for s in segments).lower()
-        if any(w in full_text for w in ["bottleneck", "delay", "challenges", "urgent", "contingency"]):
-            sentiment = "collaborative" if "agree" in full_text or "schedule" in full_text else "urgent"
-        elif any(w in full_text for w in ["great", "excellent", "progressing", "welcome"]):
-            sentiment = "positive"
-        else:
+        # Supervised ML Sentiment Classification (TF-IDF + LogisticRegression)
+        sentiment, _ = sentiment_classifier.predict_meeting(segments)
+        if sentiment not in {"positive", "collaborative", "neutral", "urgent", "mixed"}:
             sentiment = "collaborative"
 
         # Engagement score based on balanced participation
@@ -401,8 +391,8 @@ class CopilotService:
 
         if not nudges:
             nudges = [
-                "Prompt quiet participants for input on the current proposal.",
-                "Verify if the current timeline aligns with product launch goals."
+                "Check if everyone is aligned on the current priorities.",
+                "Confirm if there are any remaining blockers before adjourning."
             ]
         return nudges[:3]
 

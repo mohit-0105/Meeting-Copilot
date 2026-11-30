@@ -1,5 +1,8 @@
+import asyncio
 import json
 import logging
+import time
+import base64
 from typing import Dict, List
 from fastapi import WebSocket, WebSocketDisconnect
 from app.services.stt import stt_service
@@ -49,7 +52,10 @@ class ConnectionManager:
             segments=history_segments,
             action_items=history_actions
         )
-        await websocket.send_text(sync_payload.model_dump_json())
+        try:
+            await websocket.send_text(sync_payload.model_dump_json())
+        except Exception:
+            self.disconnect(meeting_id, websocket)
 
     def disconnect(self, meeting_id: str, websocket: WebSocket):
         if meeting_id in self.active_connections:
@@ -61,17 +67,67 @@ class ConnectionManager:
 
     async def broadcast_to_meeting(self, meeting_id: str, message: dict):
         if meeting_id in self.active_connections:
-            for connection in self.active_connections[meeting_id]:
+            payload = json.dumps(message)
+            stale: List[WebSocket] = []
+            for connection in list(self.active_connections[meeting_id]):
                 try:
-                    await connection.send_text(json.dumps(message))
-                except Exception as e:
-                    logger.error(f"Error broadcasting message: {e}")
+                    await connection.send_text(payload)
+                except Exception:
+                    stale.append(connection)
+            for conn in stale:
+                self.disconnect(meeting_id, conn)
 
 manager = ConnectionManager()
 
 async def handle_meeting_websocket(websocket: WebSocket, meeting_id: str):
     await manager.connect(meeting_id, websocket)
-    chunk_counter = len(manager.meeting_history.get(meeting_id, []))
+    meeting_start = time.time()
+    live_session_started = False
+
+    async def _post_process_final_segment(segment: TranscriptSegment, seg_dict: dict):
+        """Persist final segment and run downstream copilot analysis without blocking STT."""
+        try:
+            await db.save_segment(meeting_id, seg_dict)
+
+            action_item = await copilot_service.detect_action_item(
+                text=segment.text, speaker=segment.speaker
+            )
+            if action_item:
+                act_dict = action_item.model_dump()
+                manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
+                await db.save_action_item(meeting_id, act_dict)
+                ws_action = WSActionItemDetected(**act_dict)
+                await manager.broadcast_to_meeting(meeting_id, ws_action.model_dump())
+
+            seg_count = len(manager.meeting_history.get(meeting_id, []))
+            if seg_count % 3 == 0:
+                meeting_data = await db.get_meeting(meeting_id) or {}
+                agenda = meeting_data.get("agenda", [])
+                nudges = await copilot_service.generate_nudges(
+                    meeting_id=meeting_id,
+                    segments=manager.meeting_history[meeting_id],
+                    agenda=agenda,
+                )
+                if nudges:
+                    nudge_msg = WSProactiveNudge(nudge=nudges[0])
+                    await manager.broadcast_to_meeting(meeting_id, nudge_msg.model_dump())
+        except Exception as e:
+            logger.error(f"Post-processing error for segment {segment.id}: {e}")
+
+    async def on_transcript(segment: TranscriptSegment):
+        """Callback invoked when an interim or final transcript arrives."""
+        seg_dict = segment.model_dump()
+        ws_segment = WSTranscriptSegment(**seg_dict)
+
+        # Broadcast immediately for lowest latency
+        await manager.broadcast_to_meeting(meeting_id, ws_segment.model_dump())
+
+        if not segment.is_final:
+            return
+
+        manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
+        asyncio.create_task(_post_process_final_segment(segment, seg_dict))
+
     try:
         while True:
             raw_text = await websocket.receive_text()
@@ -125,55 +181,45 @@ async def handle_meeting_websocket(websocket: WebSocket, meeting_id: str):
 
             # 3. Audio Chunk Streaming
             elif msg_type == "audio_chunk":
-                chunk_counter += 1
                 audio_data = msg.get("data", "")
-                audio_format = msg.get("format", "webm_opus")
-                
-                minutes = (chunk_counter * 15) // 60
-                seconds = (chunk_counter * 15) % 60
-                derived_timestamp = msg.get("timestamp") or f"{minutes:02d}:{seconds:02d}"
 
-                segment = await stt_service.transcribe_chunk(
-                    audio_data=audio_data,
-                    current_time_str=derived_timestamp,
-                    audio_format=audio_format
-                )
-
-                if segment:
-                    # Save to memory and persistent SQLite database
-                    seg_dict = segment.model_dump()
-                    manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
-                    await db.save_segment(meeting_id, seg_dict)
-
-                    # Broadcast segment to all participants
-                    ws_segment = WSTranscriptSegment(**seg_dict)
-                    await manager.broadcast_to_meeting(meeting_id, ws_segment.model_dump())
-
-                    # Analyze segment for action items
-                    action_item = await copilot_service.detect_action_item(
-                        text=segment.text,
-                        speaker=segment.speaker
+                # Explicit simulation chunk bypasses live session
+                if audio_data.startswith("simulated_chunk"):
+                    elapsed = time.time() - meeting_start
+                    ts = f"{int(elapsed) // 60:02d}:{int(elapsed) % 60:02d}"
+                    segment = await stt_service.transcribe_chunk(
+                        audio_data=audio_data,
+                        current_time_str=ts,
+                        audio_format=msg.get("format", "webm_opus"),
                     )
-                    if action_item:
-                        act_dict = action_item.model_dump()
-                        manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
-                        await db.save_action_item(meeting_id, act_dict)
+                    if segment:
+                        await on_transcript(segment)
+                    continue
 
-                        ws_action = WSActionItemDetected(**act_dict)
-                        await manager.broadcast_to_meeting(meeting_id, ws_action.model_dump())
+                # Start Deepgram live session on first real audio chunk if not already running
+                if not live_session_started:
+                    success = await stt_service.start_live_session(meeting_id, on_transcript)
+                    live_session_started = success
+                    if not success:
+                        logger.warning("Deepgram live session unavailable, using fallback transcription")
 
-                    # Check for proactive facilitator nudges every 3rd chunk
-                    if chunk_counter % 3 == 0:
-                        meeting_data = await db.get_meeting(meeting_id) or {}
-                        agenda = meeting_data.get("agenda", [])
-                        nudges = await copilot_service.generate_nudges(
-                            meeting_id=meeting_id,
-                            segments=manager.meeting_history[meeting_id],
-                            agenda=agenda
-                        )
-                        if nudges:
-                            nudge_msg = WSProactiveNudge(nudge=nudges[0])
-                            await manager.broadcast_to_meeting(meeting_id, nudge_msg.model_dump())
+                if live_session_started:
+                    try:
+                        raw_bytes = base64.b64decode(audio_data)
+                        await stt_service.send_live_audio(meeting_id, raw_bytes)
+                    except Exception as e:
+                        logger.error(f"Error forwarding live audio: {e}")
+                else:
+                    # Fallback: transcribe_chunk (mock or REST)
+                    elapsed = time.time() - meeting_start
+                    ts = f"{int(elapsed) // 60:02d}:{int(elapsed) % 60:02d}"
+                    segment = await stt_service.transcribe_chunk(
+                        audio_data=audio_data,
+                        current_time_str=msg.get("timestamp") or ts,
+                        audio_format=msg.get("format", "webm_opus"),
+                    )
+                    if segment:
+                        await on_transcript(segment)
 
             # 3. Real-time Copilot Query
             elif msg_type == "copilot_query":
@@ -186,4 +232,6 @@ async def handle_meeting_websocket(websocket: WebSocket, meeting_id: str):
                 await websocket.send_text(json.dumps({"error": f"Unknown message type '{msg_type}'"}))
 
     except WebSocketDisconnect:
+        if live_session_started:
+            await stt_service.stop_live_session(meeting_id)
         manager.disconnect(meeting_id, websocket)

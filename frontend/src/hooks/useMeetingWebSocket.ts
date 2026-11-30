@@ -22,6 +22,7 @@ export function useMeetingWebSocket({
 }: UseMeetingWebSocketProps) {
   const [isConnected, setIsConnected] = useState(false);
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const [interimSegment, setInterimSegment] = useState<TranscriptSegment | null>(null);
   const [actionItems, setActionItems] = useState<ActionItem[]>([]);
   const [nudge, setNudge] = useState<string | null>(null);
   const [copilotHistory, setCopilotHistory] = useState<WSCopilotResponse[]>([]);
@@ -54,7 +55,12 @@ export function useMeetingWebSocket({
             break;
 
           case "transcript_segment":
-            setSegments((prev) => [...prev, msg]);
+            if (msg.is_final === false) {
+              setInterimSegment(msg);
+            } else {
+              setInterimSegment(null);
+              setSegments((prev) => [...prev, msg]);
+            }
             break;
 
           case "action_item_detected":
@@ -144,6 +150,7 @@ export function useMeetingWebSocket({
   return {
     isConnected,
     segments,
+    interimSegment,
     actionItems,
     setActionItems,
     nudge,

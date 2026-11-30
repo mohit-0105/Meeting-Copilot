@@ -82,14 +82,43 @@ cd frontend
 npm install
 npm run dev
 ```
-
-Open `http://localhost:3000` in Chrome or Edge. Click **Start Microphone (Real Speech)** and allow microphone access to begin transcribing.
-
-## Running Tests
-
-```bash
-cd backend
-pytest
+Meeting-Copilot/
+├── api/
+│   ├── CONTRACT.md           # WebSocket & REST API schema contract
+│   └── types.ts              # Shared TypeScript data models
+├── backend/
+│   ├── app/
+│   │   ├── api/
+│   │   │   ├── routes.py     # Meeting CRUD, audio upload, export, search
+│   │   │   └── websocket.py  # Live meeting WebSocket & STT streamer
+│   │   ├── core/
+│   │   │   └── config.py     # Pydantic environment settings
+│   │   ├── db/
+│   │   │   └── database.py   # SQLite connection & schema management
+│   │   ├── models/
+│   │   │   └── schemas.py    # Pydantic request/response schemas
+│   │   └── services/
+│   │       ├── copilot.py    # Q&A, action item detection, summary generation
+│   │       ├── rag.py        # Cross-meeting semantic query engine
+│   │       └── stt.py        # DeepgramLiveSession streaming & transcription
+│   ├── tests/
+│   │   └── test_api.py       # Pytest backend test suite (6 tests)
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── app/
+│   │   │   └── page.tsx      # Main application with multi-view navigation
+│   │   ├── components/
+│   │   │   ├── PastMeetingsView.tsx   # Historical meetings explorer
+│   │   │   ├── KnowledgeBaseView.tsx  # Cross-meeting Gemini RAG search
+│   │   │   └── AudioUploadView.tsx    # Audio file uploader & indexer
+│   │   ├── hooks/
+│   │   │   ├── useAudioRecorder.ts    # MediaRecorder live audio capture
+│   │   │   └── useMeetingWebSocket.ts # Meeting WebSocket client
+│   │   └── types/
+│   │       └── meeting.ts             # Frontend TypeScript types
+│   └── package.json
+└── docker/                   # Dockerfiles and docker-compose setup
 ```
 
 ## Notes
@@ -97,6 +126,60 @@ pytest
 - See [`docs/VOICE.md`](docs/VOICE.md) for browser compatibility details and troubleshooting microphone or TTS issues.
 - Optional provider keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`) can be configured via a `.env` file in `backend/`, though none are required for local use.
 
-## License
+### Prerequisites
+- **Node.js** >= 18.x
+- **Python** >= 3.10
+- API Keys:
+  - **Google Gemini API Key** (`GEMINI_API_KEY`)
+  - **Deepgram API Key** (`DEEPGRAM_API_KEY`)
 
-MIT
+### Configuration
+
+Create a `.env` file in the `backend/` directory:
+
+```env
+HOST=0.0.0.0
+PORT=8000
+DEBUG=True
+CORS_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
+
+# STT & LLM Configuration ("auto", "deepgram", "gemini", or "mock")
+STT_PROVIDER=auto
+DEEPGRAM_API_KEY=your_deepgram_api_key_here
+
+LLM_PROVIDER=auto
+GEMINI_API_KEY=your_gemini_api_key_here
+```
+
+### Running Locally
+
+1. **Backend:**
+   ```bash
+   cd backend
+   python -m venv ../.venv
+   source ../.venv/bin/activate
+   pip install -r requirements.txt
+   uvicorn app.main:app --reload --port 8000
+   ```
+
+2. **Frontend:**
+   ```bash
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+3. Open **`http://localhost:3000`** in your browser.
+
+### Running Tests
+
+```bash
+cd backend
+PYTHONPATH=. ../.venv/bin/pytest tests/
+```
+
+---
+
+## 📄 License
+
+Distributed under the MIT License. See `LICENSE` for more information.
