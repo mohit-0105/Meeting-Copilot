@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -51,7 +52,10 @@ class ConnectionManager:
             segments=history_segments,
             action_items=history_actions
         )
-        await websocket.send_text(sync_payload.model_dump_json())
+        try:
+            await websocket.send_text(sync_payload.model_dump_json())
+        except Exception:
+            self.disconnect(meeting_id, websocket)
 
     def disconnect(self, meeting_id: str, websocket: WebSocket):
         if meeting_id in self.active_connections:
@@ -63,11 +67,15 @@ class ConnectionManager:
 
     async def broadcast_to_meeting(self, meeting_id: str, message: dict):
         if meeting_id in self.active_connections:
-            for connection in self.active_connections[meeting_id]:
+            payload = json.dumps(message)
+            stale: List[WebSocket] = []
+            for connection in list(self.active_connections[meeting_id]):
                 try:
-                    await connection.send_text(json.dumps(message))
-                except Exception as e:
-                    logger.error(f"Error broadcasting message: {e}")
+                    await connection.send_text(payload)
+                except Exception:
+                    stale.append(connection)
+            for conn in stale:
+                self.disconnect(meeting_id, conn)
 
 manager = ConnectionManager()
 
@@ -76,39 +84,49 @@ async def handle_meeting_websocket(websocket: WebSocket, meeting_id: str):
     meeting_start = time.time()
     live_session_started = False
 
-    async def on_transcript(segment: TranscriptSegment):
-        """Callback invoked when a final transcript arrives from DeepgramLiveSession or fallback."""
-        seg_dict = segment.model_dump()
-        manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
-        await db.save_segment(meeting_id, seg_dict)
+    async def _post_process_final_segment(segment: TranscriptSegment, seg_dict: dict):
+        """Persist final segment and run downstream copilot analysis without blocking STT."""
+        try:
+            await db.save_segment(meeting_id, seg_dict)
 
+            action_item = await copilot_service.detect_action_item(
+                text=segment.text, speaker=segment.speaker
+            )
+            if action_item:
+                act_dict = action_item.model_dump()
+                manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
+                await db.save_action_item(meeting_id, act_dict)
+                ws_action = WSActionItemDetected(**act_dict)
+                await manager.broadcast_to_meeting(meeting_id, ws_action.model_dump())
+
+            seg_count = len(manager.meeting_history.get(meeting_id, []))
+            if seg_count % 3 == 0:
+                meeting_data = await db.get_meeting(meeting_id) or {}
+                agenda = meeting_data.get("agenda", [])
+                nudges = await copilot_service.generate_nudges(
+                    meeting_id=meeting_id,
+                    segments=manager.meeting_history[meeting_id],
+                    agenda=agenda,
+                )
+                if nudges:
+                    nudge_msg = WSProactiveNudge(nudge=nudges[0])
+                    await manager.broadcast_to_meeting(meeting_id, nudge_msg.model_dump())
+        except Exception as e:
+            logger.error(f"Post-processing error for segment {segment.id}: {e}")
+
+    async def on_transcript(segment: TranscriptSegment):
+        """Callback invoked when an interim or final transcript arrives."""
+        seg_dict = segment.model_dump()
         ws_segment = WSTranscriptSegment(**seg_dict)
+
+        # Broadcast immediately for lowest latency
         await manager.broadcast_to_meeting(meeting_id, ws_segment.model_dump())
 
-        # Detect action items
-        action_item = await copilot_service.detect_action_item(
-            text=segment.text, speaker=segment.speaker
-        )
-        if action_item:
-            act_dict = action_item.model_dump()
-            manager.meeting_actions.setdefault(meeting_id, []).append(act_dict)
-            await db.save_action_item(meeting_id, act_dict)
-            ws_action = WSActionItemDetected(**act_dict)
-            await manager.broadcast_to_meeting(meeting_id, ws_action.model_dump())
+        if not segment.is_final:
+            return
 
-        # Facilitator nudges every 3 segments
-        seg_count = len(manager.meeting_history.get(meeting_id, []))
-        if seg_count % 3 == 0:
-            meeting_data = await db.get_meeting(meeting_id) or {}
-            agenda = meeting_data.get("agenda", [])
-            nudges = await copilot_service.generate_nudges(
-                meeting_id=meeting_id,
-                segments=manager.meeting_history[meeting_id],
-                agenda=agenda,
-            )
-            if nudges:
-                nudge_msg = WSProactiveNudge(nudge=nudges[0])
-                await manager.broadcast_to_meeting(meeting_id, nudge_msg.model_dump())
+        manager.meeting_history.setdefault(meeting_id, []).append(seg_dict)
+        asyncio.create_task(_post_process_final_segment(segment, seg_dict))
 
     try:
         while True:

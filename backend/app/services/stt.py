@@ -44,9 +44,9 @@ class DeepgramLiveSession:
             "?model=nova-2"
             "&smart_format=true"
             "&diarize=true"
-            "&endpointing=400"        # wait 400ms of silence before finalizing
+            "&endpointing=300"        # wait 300ms of silence before finalizing
             "&interim_results=true"    # get partial results for low-latency display
-            "&utterance_end_ms=1200"   # emit utterance_end after 1.2s silence
+            "&utterance_end_ms=1000"   # emit utterance_end after 1.0s silence
         )
         headers = [("Authorization", f"Token {self.api_key}")]
         try:
@@ -114,22 +114,18 @@ class DeepgramLiveSession:
                     if not text:
                         continue
 
-                    # Only emit finalized results (complete sentences)
-                    if not is_final:
-                        continue
-
                     # Determine speaker from word-level diarization
                     speaker = "Speaker 1"
                     words = alt.get("words", [])
                     if words and "speaker" in words[0]:
-                        speaker = f"Speaker {words[0]['speaker']}"
+                        speaker = f"Speaker {words[0]['speaker'] + 1}"
 
                     segment = TranscriptSegment(
-                        id=f"seg_{uuid.uuid4().hex[:6]}",
+                        id="interim" if not is_final else f"seg_{uuid.uuid4().hex[:6]}",
                         speaker=speaker,
                         text=text,
                         timestamp=self._elapsed_timestamp(),
-                        is_final=True,
+                        is_final=is_final,
                     )
                     await self.on_transcript(segment)
 

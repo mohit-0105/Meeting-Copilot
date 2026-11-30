@@ -23,6 +23,7 @@ export default function MeetingCopilot() {
   const {
     isConnected,
     segments,
+    interimSegment,
     actionItems,
     setActionItems,
     nudge,
@@ -43,7 +44,7 @@ export default function MeetingCopilot() {
   // Auto-scroll transcript feed
   useEffect(() => {
     transcriptEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [segments]);
+  }, [segments, interimSegment]);
 
   // Handle Action Item Status Toggle
   const handleToggleAction = async (item: ActionItem) => {
@@ -242,24 +243,39 @@ export default function MeetingCopilot() {
 
           {/* Live Transcript Feed */}
           <div className="flex-1 overflow-y-auto p-8 space-y-5">
-            {segments.length === 0 ? (
+            {segments.length === 0 && !interimSegment ? (
               <div className="h-full flex flex-col items-center justify-center text-slate-400 space-y-3">
                 <span className="text-4xl">🎙️</span>
                 <p className="text-sm font-medium">Ready to record. Click Start Microphone to stream live speech.</p>
                 <p className="text-xs text-slate-400">Deepgram speech-to-text will transcribe your voice with automatic speaker diarization.</p>
               </div>
             ) : (
-              segments.map((seg) => (
-                <div key={seg.id} className="flex gap-4 group">
-                  <div className="w-12 text-xs font-mono text-slate-400 pt-1 shrink-0">{seg.timestamp}</div>
-                  <div>
-                    <span className={`font-semibold text-sm ${getSpeakerColor(seg.speaker)}`}>
-                      {seg.speaker}
-                    </span>
-                    <p className="text-slate-700 mt-0.5 leading-relaxed text-[15px]">{seg.text}</p>
+              <>
+                {segments.map((seg) => (
+                  <div key={seg.id} className="flex gap-4 group">
+                    <div className="w-12 text-xs font-mono text-slate-400 pt-1 shrink-0">{seg.timestamp}</div>
+                    <div>
+                      <span className={`font-semibold text-sm ${getSpeakerColor(seg.speaker)}`}>
+                        {seg.speaker}
+                      </span>
+                      <p className="text-slate-700 mt-0.5 leading-relaxed text-[15px]">{seg.text}</p>
+                    </div>
                   </div>
-                </div>
-              ))
+                ))}
+                {interimSegment && (
+                  <div className="flex gap-4 opacity-70 animate-pulse">
+                    <div className="w-12 text-xs font-mono text-slate-400 pt-1 shrink-0">{interimSegment.timestamp}</div>
+                    <div>
+                      <span className={`font-semibold text-sm ${getSpeakerColor(interimSegment.speaker)}`}>
+                        {interimSegment.speaker}
+                      </span>
+                      <p className="text-slate-500 italic mt-0.5 leading-relaxed text-[15px]">
+                        {interimSegment.text}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
             <div ref={transcriptEndRef} />
           </div>

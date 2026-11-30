@@ -379,3 +379,9 @@ async def notify_slack(meeting_id: str, payload: SlackWebhookRequest):
             }
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to post to Slack: {str(e)}")
+
+@router.get("/ml/metrics")
+async def get_ml_metrics():
+    """Returns cross-validation & retrieval evaluation metrics for all local ML models."""
+    from app.ml.train_and_eval import evaluate_models
+    return evaluate_models()

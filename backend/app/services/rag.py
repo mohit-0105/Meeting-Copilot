@@ -1,9 +1,9 @@
-import re
 import logging
-from typing import List, Dict, Optional
+from typing import List, Dict
 import httpx
 from app.db.database import db
 from app.core.config import settings
+from app.ml.semantic_retriever import semantic_retriever
 
 logger = logging.getLogger("meeting-copilot.rag")
 
@@ -14,29 +14,13 @@ class RAGService:
 
     async def search_meetings(self, query: str) -> List[Dict]:
         """
-        Searches all meetings transcripts using query terms.
-        Returns matching segments with meeting metadata and relevance score.
+        Searches all meeting transcripts using TF-IDF + TruncatedSVD (LSA)
+        semantic embeddings and Cosine Similarity ranking.
         """
-        words = [w.lower() for w in re.findall(r"\b[a-zA-Z]{3,}\b", query)]
-        if not words:
+        corpus = await db.get_all_segments_with_meeting(limit=500)
+        if not corpus:
             return []
-
-        all_results = []
-        seen_ids = set()
-
-        for word in words:
-            matches = await db.search_all_transcripts(word)
-            for m in matches:
-                if m["id"] not in seen_ids:
-                    seen_ids.add(m["id"])
-                    # Simple BM25-like relevance scoring
-                    text_lower = m["text"].lower()
-                    score = sum(text_lower.count(w) for w in words)
-                    m["relevance_score"] = score
-                    all_results.append(m)
-
-        all_results.sort(key=lambda x: x.get("relevance_score", 0), reverse=True)
-        return all_results[:15]
+        return semantic_retriever.search(query, corpus, top_k=15)
 
     async def answer_cross_meeting_query(self, query: str) -> Dict:
         """

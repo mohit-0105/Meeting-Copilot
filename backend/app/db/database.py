@@ -292,5 +292,20 @@ class Database:
                 return [dict(r) for r in cursor.fetchall()]
         return await asyncio.to_thread(_sync)
 
+    async def get_all_segments_with_meeting(self, limit: int = 500) -> List[dict]:
+        """Fetches stored transcript segments with meeting metadata for semantic vector retrieval."""
+        def _sync():
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute("""
+                    SELECT ts.id, ts.meeting_id, m.title as meeting_title, ts.speaker, ts.text, ts.timestamp
+                    FROM transcript_segments ts
+                    JOIN meetings m ON ts.meeting_id = m.id
+                    ORDER BY ts.rowid DESC
+                    LIMIT ?
+                """, (limit,))
+                return [dict(r) for r in cursor.fetchall()]
+        return await asyncio.to_thread(_sync)
+
 db = Database()
 
