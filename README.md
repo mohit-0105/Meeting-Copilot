@@ -1,125 +1,102 @@
-# 🎙️ Meeting Copilot
+# Meeting Copilot
 
-An intelligent, AI-powered meeting assistant designed to capture, transcribe, summarize, and extract actionable insights from your live meetings in real time.
+A real-time meeting assistant that transcribes live speech, extracts action items, answers questions about the ongoing discussion, and exports meeting notes.
 
----
+Works out of the box with zero external API keys using the browser's built-in Web Speech API (Chrome / Edge) for speech-to-text and text-to-speech, backed by a FastAPI + SQLite server.
 
-## 📌 Overview
+## Features
 
-**Meeting Copilot** acts as your personal AI note-taker and context assistant during virtual or in-person meetings. By integrating real-time speech recognition, LLM-powered conversation intelligence, and vector-based semantic search, Meeting Copilot ensures you never miss a decision, action item, or critical detail again.
+- **Live Transcription:** Captures microphone input via the Web Speech API (`SpeechRecognition`) and streams transcript segments over WebSockets in real time.
+- **In-Meeting Q&A Copilot:** Ask questions about anything discussed so far in the meeting, with optional Text-to-Speech (`speechSynthesis`) playback for answers.
+- **Action Item Tracking:** Automatically detects action items from the transcript and lets you toggle their completion status.
+- **Meeting Summary & Export:** Generates a summary when a meeting ends and exports notes as Markdown or HTML.
+- **Configurable Speaker Identity:** Set and persist your speaker name locally in the browser.
 
----
+## Tech Stack
 
-## ✨ Key Features
+- **Frontend:** Next.js 16 (React 19, TypeScript), Tailwind CSS, Web Speech API, WebSockets
+- **Backend:** FastAPI, Uvicorn, Pydantic, SQLite
+- **Testing:** Pytest (`backend/tests`)
 
-### 1. 🎧 Live Transcription & Audio Stream Processing
-- **Real-Time Speech-to-Text (STT):** High-accuracy live transcription using OpenAI Whisper / Deepgram.
-- **Speaker Diarization:** Multi-speaker identification to track who said what.
-- **Noise Suppression & Audio Processing:** Web Audio API filtering for crisp capture.
+## Project Structure
 
-### 2. 🤖 In-Meeting AI Copilot
-- **Live Q&A Assistant:** Ask the AI questions about topics discussed earlier in the current meeting.
-- **Context-Aware Suggestions:** Live prompt nudges for missed topics, follow-up questions, or technical terminology checks.
-- **Instant Search:** Quick semantic lookup across current and past meeting archives.
-
-### 3. 📝 Automated Summaries & Action Items
-- **Executive Summaries:** Bulleted meeting summaries categorized by key discussion points.
-- **Action Item Extraction:** Auto-detected action items complete with assigned owners, context, and deadline tags.
-- **Sentiment & Engagement Analysis:** Overview of team alignment, key decisions, and consensus.
-
-### 4. 📁 Meeting Archive & Knowledge Base
-- **Vector Search (RAG):** Retrieve past meeting context using natural language search across all transcripts.
-- **Multi-Format Export:** Export notes directly to Markdown, PDF, Notion, Slack, or Google Docs.
-
----
-
-## 🛠️ Architecture & Tech Stack
-
-```mermaid
-graph TD
-    User([User / Browser]) <-->|WebSockets / Audio Stream| FE[Frontend: Next.js + React]
-    FE <-->|REST / WebSocket| BE[Backend API: FastAPI / Python]
-    BE <-->|Audio Processing| STT[STT Engine: Whisper / Deepgram]
-    BE <-->|RAG & Copilot Queries| LLM[LLM Engine: Google Gemini / OpenAI]
-    BE <-->|Vectors & Transcripts| DB[(Vector DB: Qdrant / PostgreSQL + pgvector)]
-```
-
-### 🎨 Frontend
-- **Framework:** Next.js (React 19, TypeScript)
-- **Styling:** Modern UI with CSS Modules / Tailwind CSS, dark mode design system
-- **Audio & Realtime:** Web Audio API, WebSockets / Socket.io client
-
-### ⚡ Backend
-- **Framework:** FastAPI / Python (or Node.js TypeScript API gateway)
-- **Realtime Server:** WebSockets / SSE (Server-Sent Events) for live transcript streaming
-- **AI Orchestration:** LangChain / LlamaIndex, Google Gemini API / OpenAI API
-
-### 💾 Data & Storage
-- **Database:** PostgreSQL (with `pgvector`) or SQLite for local metadata
-- **Vector Database:** Qdrant / Chroma / Pinecone for meeting transcript embeddings
-- **Audio Storage:** Local file storage / AWS S3 for audio snippet recordings
-
----
-
-## 📁 Project Structure
-
-```
+```text
 Meeting-Copilot/
-├── api/                  # OpenAPI / Swagger specifications & contracts
-├── architecture/         # System design diagrams, specs, & architectural docs
-├── backend/              # FastAPI backend (STT pipeline, LLM orchestration, RAG)
+├── api/                  # Shared API contract (CONTRACT.md) and TypeScript types
+├── architecture/         # System design notes
+├── backend/
 │   ├── app/
-│   │   ├── api/          # REST & WebSocket routes
-│   │   ├── core/         # Config, security, database setups
-│   │   ├── services/     # STT, LLM summarizer, action item parser
-│   │   └── models/       # Pydantic schemas & DB models
-│   └── tests/
-├── frontend/             # Next.js web application
-│   ├── src/
-│   │   ├── components/   # Live recorder, transcript feed, copilot panel
-│   │   ├── hooks/        # Web Audio API & WebSocket hooks
-│   │   └── pages/app/    # Dashboard, active meeting view, analytics
-├── docker/               # Dockerfile and docker-compose configurations
-├── docs/                 # User guides and developer setup guides
-└── tests/                # Integration and end-to-end test suites
+│   │   ├── api/          # REST routes and WebSocket handler
+│   │   ├── core/         # Settings and configuration
+│   │   ├── models/       # Pydantic schemas
+│   │   └── services/     # Transcript storage, action item detection, copilot logic
+│   └── tests/            # Backend API tests
+├── docs/
+│   └── VOICE.md          # Browser speech recognition & TTS setup notes
+├── frontend/
+│   └── src/
+│       ├── app/          # Main meeting UI
+│       ├── hooks/        # WebSocket and speech recognition hooks
+│       └── types/        # Frontend TypeScript interfaces
+└── docker-compose.yml
 ```
 
----
-
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
-- **Node.js** >= 18.x
+
+- **Node.js** >= 18
 - **Python** >= 3.10
-- **Docker** (Optional, for running database & vector services)
-- API Keys for **Gemini / OpenAI** and **Deepgram / Whisper**
+- **Chrome** or **Microsoft Edge** (for live microphone speech recognition)
 
-### Quick Setup
+### 1. Clone the repository
 
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/mohit-0105/Meeting-Copilot.git
-   cd Meeting-Copilot
-   ```
+```bash
+git clone https://github.com/mohit-0105/Meeting-Copilot.git
+cd Meeting-Copilot
+```
 
-2. **Backend Setup:**
-   ```bash
-   cd backend
-   python -m venv venv
-   source venv/bin/activate  # On Windows: venv\Scripts\activate
-   pip install -r requirements.txt
-   uvicorn app.main:app --reload
-   ```
+### 2. Start the backend
 
-3. **Frontend Setup:**
-   ```bash
-   cd ../frontend
-   npm install
-   npm run dev
-   ```
+```bash
+cd backend
+python -m venv venv
 
----
+# Windows (PowerShell)
+.\venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
 
-## 📄 License
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
 
-Distributed under the MIT License. See `LICENSE` for more information.
+The API server runs at `http://localhost:8000` (interactive docs at `http://localhost:8000/docs`).
+
+### 3. Start the frontend
+
+In a separate terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000` in Chrome or Edge. Click **Start Microphone (Real Speech)** and allow microphone access to begin transcribing.
+
+## Running Tests
+
+```bash
+cd backend
+pytest
+```
+
+## Notes
+
+- See [`docs/VOICE.md`](docs/VOICE.md) for browser compatibility details and troubleshooting microphone or TTS issues.
+- Optional provider keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`) can be configured via a `.env` file in `backend/`, though none are required for local use.
+
+## License
+
+MIT
