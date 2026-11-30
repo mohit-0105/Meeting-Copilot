@@ -82,44 +82,6 @@ cd frontend
 npm install
 npm run dev
 ```
-Meeting-Copilot/
-├── api/
-│   ├── CONTRACT.md           # WebSocket & REST API schema contract
-│   └── types.ts              # Shared TypeScript data models
-├── backend/
-│   ├── app/
-│   │   ├── api/
-│   │   │   ├── routes.py     # Meeting CRUD, audio upload, export, search
-│   │   │   └── websocket.py  # Live meeting WebSocket & STT streamer
-│   │   ├── core/
-│   │   │   └── config.py     # Pydantic environment settings
-│   │   ├── db/
-│   │   │   └── database.py   # SQLite connection & schema management
-│   │   ├── models/
-│   │   │   └── schemas.py    # Pydantic request/response schemas
-│   │   └── services/
-│   │       ├── copilot.py    # Q&A, action item detection, summary generation
-│   │       ├── rag.py        # Cross-meeting semantic query engine
-│   │       └── stt.py        # DeepgramLiveSession streaming & transcription
-│   ├── tests/
-│   │   └── test_api.py       # Pytest backend test suite (6 tests)
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── app/
-│   │   │   └── page.tsx      # Main application with multi-view navigation
-│   │   ├── components/
-│   │   │   ├── PastMeetingsView.tsx   # Historical meetings explorer
-│   │   │   ├── KnowledgeBaseView.tsx  # Cross-meeting Gemini RAG search
-│   │   │   └── AudioUploadView.tsx    # Audio file uploader & indexer
-│   │   ├── hooks/
-│   │   │   ├── useAudioRecorder.ts    # MediaRecorder live audio capture
-│   │   │   └── useMeetingWebSocket.ts # Meeting WebSocket client
-│   │   └── types/
-│   │       └── meeting.ts             # Frontend TypeScript types
-│   └── package.json
-└── docker/                   # Dockerfiles and docker-compose setup
-```
 
 ## Notes
 
