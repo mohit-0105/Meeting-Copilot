@@ -1,69 +1,86 @@
-# 🎙️ Meeting Copilot
+# Meeting Copilot
 
-An intelligent, AI-powered meeting assistant designed to capture, transcribe, summarize, and extract actionable insights from your live meetings in real time.
+A real-time meeting assistant that transcribes live speech, extracts action items, answers questions about the ongoing discussion, and exports meeting notes.
 
----
+Works out of the box with zero external API keys using the browser's built-in Web Speech API (Chrome / Edge) for speech-to-text and text-to-speech, backed by a FastAPI + SQLite server.
 
-## 📌 Overview
+## Features
 
-**Meeting Copilot** acts as your personal AI note-taker and context assistant during virtual or in-person meetings. By integrating persistent live speech-to-text streaming, LLM-powered conversation intelligence via Google Gemini, and cross-meeting semantic search (RAG), Meeting Copilot ensures you never miss a decision, action item, or critical detail again.
+- **Live Transcription:** Captures microphone input via the Web Speech API (`SpeechRecognition`) and streams transcript segments over WebSockets in real time.
+- **In-Meeting Q&A Copilot:** Ask questions about anything discussed so far in the meeting, with optional Text-to-Speech (`speechSynthesis`) playback for answers.
+- **Action Item Tracking:** Automatically detects action items from the transcript and lets you toggle their completion status.
+- **Meeting Summary & Export:** Generates a summary when a meeting ends and exports notes as Markdown or HTML.
+- **Configurable Speaker Identity:** Set and persist your speaker name locally in the browser.
 
----
+## Tech Stack
 
-## ✨ Key Features
+- **Frontend:** Next.js 16 (React 19, TypeScript), Tailwind CSS, Web Speech API, WebSockets
+- **Backend:** FastAPI, Uvicorn, Pydantic, SQLite
+- **Testing:** Pytest (`backend/tests`)
 
-### 1. 🎧 Live Streaming Speech-to-Text (STT) & Audio Processing
-- **Persistent Live WebSocket Streaming:** Continuous low-latency audio streaming directly into Deepgram Nova-2 via `wss://api.deepgram.com/v1/listen`.
-- **Automatic Codec Detection:** Native WebM/Opus streaming from the browser (250ms timeslices) with no client-side PCM conversion overhead.
-- **Speaker Diarization:** Real-time multi-speaker identification with dynamic speaker-colored visual badges.
-- **Graceful Fallback:** Automatic degradation to OpenAI Whisper or realistic local simulation if external STT keys are not provided.
+## Project Structure
 
-### 2. 🤖 In-Meeting AI Copilot
-- **Live Q&A Assistant:** Ask the AI questions about topics discussed during the live meeting; powered by Google Gemini (`gemini-3.5-flash`).
-- **Context Citations:** Answers include clickable timestamp references matching the exact moment words were spoken.
-- **Proactive Facilitator Nudges:** Automated prompt banners suggesting follow-ups, agenda checks, and contingency clarifications.
-
-### 3. 📝 Automated Summaries & Action Items
-- **Automated Action Item Extraction:** Heuristic and LLM-powered extraction with assignees, context, and deadline tags.
-- **Interactive Checklist:** Mark action items as pending/completed in real-time with instant SQLite synchronization.
-- **Executive Summaries:** Comprehensive meeting summaries with key takeaways upon ending a meeting.
-- **Multi-Format Export:** Instant export to Markdown and styled HTML reports.
-
-### 4. 🗂️ Multi-View Dashboard & Knowledge Base
-- **Active Live Meeting:** Real-time audio stream recording, editable meeting titles, transcript feed, and live Copilot panel.
-- **Past Meetings Archive:** Searchable catalog of historical meetings with detailed view modals and quick deletion.
-- **Recordings & File Upload:** Upload pre-recorded audio files (`.wav`, `.mp3`, `.webm`, `.m4a`) for automatic transcription and indexing.
-- **Global Knowledge Base (RAG):** Natural language cross-meeting search powered by Gemini with precise meeting references.
-
----
-
-## 🛠️ Architecture & Tech Stack
-
-```mermaid
-graph TD
-    User([User / Browser]) <-->|WebSockets 250ms chunks| FE[Frontend: Next.js + React 19]
-    FE <-->|REST & WebSocket| BE[Backend API: FastAPI / Python 3.11]
-    BE <-->|Persistent WebSocket Stream| STT[STT: Deepgram Nova-2 / Whisper]
-    BE <-->|Q&A, Summaries & RAG| LLM[LLM: Google Gemini 3.5 Flash]
-    BE <-->|Persistent Storage| DB[(SQLite: meetings.db)]
+```text
+Meeting-Copilot/
+├── api/                  # Shared API contract (CONTRACT.md) and TypeScript types
+├── architecture/         # System design notes
+├── backend/
+│   ├── app/
+│   │   ├── api/          # REST routes and WebSocket handler
+│   │   ├── core/         # Settings and configuration
+│   │   ├── models/       # Pydantic schemas
+│   │   └── services/     # Transcript storage, action item detection, copilot logic
+│   └── tests/            # Backend API tests
+├── docs/
+│   └── VOICE.md          # Browser speech recognition & TTS setup notes
+├── frontend/
+│   └── src/
+│       ├── app/          # Main meeting UI
+│       ├── hooks/        # WebSocket and speech recognition hooks
+│       └── types/        # Frontend TypeScript interfaces
+└── docker-compose.yml
 ```
 
-### 🎨 Frontend
-- **Framework:** Next.js 16 (App Router, Turbopack, React 19, TypeScript)
-- **Styling:** Tailwind CSS with modern dark/light system architecture
-- **Realtime Audio:** Web Audio API & MediaRecorder streaming 250ms WebM/Opus slices over WebSocket
+## Getting Started
 
-### ⚡ Backend
-- **Framework:** FastAPI / Python 3.11 (Async / Uvicorn)
-- **Realtime Server:** Persistent WebSockets with broadcast ConnectionManager
-- **STT Engine:** Deepgram Nova-2 live streaming WebSocket (`websockets` library) + Whisper REST fallback
-- **AI Intelligence:** Google Gemini (`gemini-3.5-flash`) REST API for Copilot Q&A, RAG, and executive summaries
-- **Database:** SQLite with async thread-safe execution via `aiosqlite` pattern
+### Prerequisites
 
----
+- **Node.js** >= 18
+- **Python** >= 3.10
+- **Chrome** or **Microsoft Edge** (for live microphone speech recognition)
 
-## 📁 Project Structure
+### 1. Clone the repository
 
+```bash
+git clone https://github.com/mohit-0105/Meeting-Copilot.git
+cd Meeting-Copilot
+```
+
+### 2. Start the backend
+
+```bash
+cd backend
+python -m venv venv
+
+# Windows (PowerShell)
+.\venv\Scripts\activate
+# macOS / Linux
+source venv/bin/activate
+
+pip install -r requirements.txt
+uvicorn app.main:app --reload
+```
+
+The API server runs at `http://localhost:8000` (interactive docs at `http://localhost:8000/docs`).
+
+### 3. Start the frontend
+
+In a separate terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 Meeting-Copilot/
 ├── api/
@@ -104,9 +121,10 @@ Meeting-Copilot/
 └── docker/                   # Dockerfiles and docker-compose setup
 ```
 
----
+## Notes
 
-## 🚀 Getting Started
+- See [`docs/VOICE.md`](docs/VOICE.md) for browser compatibility details and troubleshooting microphone or TTS issues.
+- Optional provider keys (`GEMINI_API_KEY`, `OPENAI_API_KEY`, `DEEPGRAM_API_KEY`) can be configured via a `.env` file in `backend/`, though none are required for local use.
 
 ### Prerequisites
 - **Node.js** >= 18.x
