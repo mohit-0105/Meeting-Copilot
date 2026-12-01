@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
 import { useMeetingWebSocket } from "../hooks/useMeetingWebSocket";
 import { useAudioRecorder } from "../hooks/useAudioRecorder";
 import { ActionItem, MeetingSummary } from "../types/meeting";
@@ -18,6 +18,19 @@ export default function MeetingCopilot() {
   const [queryInput, setQueryInput] = useState("");
   const [meetingSummary, setMeetingSummary] = useState<MeetingSummary | null>(null);
   const [isEnding, setIsEnding] = useState(false);
+  const [speakerName, setSpeakerName] = useState(() => {
+  if (typeof window !== "undefined") {
+    return localStorage.getItem("meetingCopilotSpeaker") || "You";
+  }
+  return "You";
+});
+  const [language, setLanguage] = useState(() => {
+    if (typeof window !== "undefined") {
+      return localStorage.getItem("meetingCopilotLang") || "en-US";
+    }
+    return "en-US";
+  });
+  const [autoSpeakTTS, setAutoSpeakTTS] = useState(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
 
   // WebSocket hook (connects to dynamic meetingId)
@@ -31,6 +44,7 @@ export default function MeetingCopilot() {
     copilotHistory,
     isAsking,
     sendAudioChunk,
+    sendTranscriptText,
     askCopilot,
     clearLocalTranscript,
   } = useMeetingWebSocket({ meetingId });
@@ -42,6 +56,25 @@ export default function MeetingCopilot() {
     },
     timeslice: 250,
   });
+
+  // Text-to-Speech (TTS) synthesizer
+  const speakText = useCallback((text: string) => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 1.0;
+      utterance.pitch = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }
+  }, []);
+
+  // Auto-speak new copilot answers if toggle is active
+  useEffect(() => {
+    if (autoSpeakTTS && copilotHistory.length > 0) {
+      const latest = copilotHistory[copilotHistory.length - 1];
+      speakText(latest.answer);
+    }
+  }, [copilotHistory, autoSpeakTTS, speakText]);
 
   // Auto-scroll transcript feed
   useEffect(() => {
@@ -379,10 +412,19 @@ export default function MeetingCopilot() {
       {/* 3. Right Panel (AI Copilot & Insights) — visible in live meeting */}
       {currentView === "meeting" && (
         <aside className="w-96 bg-slate-50 flex flex-col shrink-0">
-          <div className="h-20 border-b border-slate-200 bg-slate-50 flex items-center px-6 shrink-0">
+          <div className="h-20 border-b border-slate-200 bg-slate-50 flex items-center justify-between px-6 shrink-0">
             <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
               ✨ AI Copilot Insights
             </h3>
+            <label className="flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoSpeakTTS}
+                onChange={(e) => setAutoSpeakTTS(e.target.checked)}
+                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+              />
+              Auto-TTS
+            </label>
           </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
@@ -437,7 +479,17 @@ export default function MeetingCopilot() {
                 ) : (
                   copilotHistory.map((item, idx) => (
                     <div key={idx} className="bg-white p-3.5 rounded-lg border border-slate-200 space-y-2">
-                      <p className="text-xs font-semibold text-slate-500">Q: {item.query}</p>
+                      <div className="flex items-center justify-between">
+                        <p className="text-xs font-semibold text-slate-500">Q: {item.query}</p>
+                        <button
+                          type="button"
+                          onClick={() => speakText(item.answer)}
+                          className="text-xs text-blue-600 hover:text-blue-800 font-medium"
+                          title="Read answer aloud"
+                        >
+                          🔊 Speak
+                        </button>
+                      </div>
                       <p className="text-sm text-slate-800 leading-relaxed">{item.answer}</p>
                       {item.references && item.references.length > 0 && (
                         <div className="flex gap-1.5 pt-1">
