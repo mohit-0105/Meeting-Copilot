@@ -34,6 +34,14 @@ ACTION_ITEM_DATASET = [
     ("Someone should update the README with the new environment variables.", 1),
     ("I will deploy the hotfix to production once QA gives the green light.", 1),
     ("Let's arrange a customer feedback interview for early next week.", 1),
+    ("Can you upload the recorded audio file and verify the transcript?", 1),
+    ("I will benchmark the model accuracy and update the slides tonight.", 1),
+    ("Let's schedule a code freeze for Thursday at 5 PM.", 1),
+    ("Please review the pull request and merge it before end of day.", 1),
+    ("I'll send out the calendar invite for tomorrow's retrospective.", 1),
+    ("We need to write unit tests for the new semantic retriever module.", 1),
+    ("Assign the UI polish task to the frontend lead for this sprint.", 1),
+    ("Follow up with the infrastructure team on the GPU quota request.", 1),
 
     # Negative examples (0)
     ("Welcome everyone to our weekly sync, glad you could all make it.", 0),
@@ -66,6 +74,14 @@ ACTION_ITEM_DATASET = [
     ("That makes total sense given the hardware constraints we have.", 0),
     ("We've been seeing really consistent performance from the new cache.", 0),
     ("Thanks everyone, have a great rest of your day!", 0),
+    ("The model achieves an F1 score of 0.84 on the validation split.", 0),
+    ("Yesterday's deployment completed without any user-facing issues.", 0),
+    ("Our latency dropped from two seconds to under three hundred milliseconds.", 0),
+    ("Most of our enterprise users log in between 9 AM and 11 AM.", 0),
+    ("The WebSocket connection stays open for the entire meeting duration.", 0),
+    ("We store all historical transcripts inside a local SQLite database.", 0),
+    ("That graph shows a steady upward trend over the last six weeks.", 0),
+    ("Everything on the staging environment looks stable right now.", 0),
 ]
 
 # 4-class sentiment dataset: positive, collaborative, urgent, neutral
@@ -83,6 +99,12 @@ SENTIMENT_DATASET = [
     ("Solid work by the entire engineering team on getting this shipped.", "positive"),
     ("This is a huge win for our onboarding flow and user retention.", "positive"),
     ("Performance benchmarks look phenomenal across every endpoint.", "positive"),
+    ("Awesome progress today, the live demo worked flawlessly!", "positive"),
+    ("Customers are loving the instant summary and export features.", "positive"),
+    ("Really impressed with how accurate the speaker diarization is now.", "positive"),
+    ("We exceeded our sprint velocity target by fifteen percent.", "positive"),
+    ("Great news, all integration tests are passing with zero warnings.", "positive"),
+    ("The new dashboard looks super clean and easy to navigate.", "positive"),
 
     # collaborative
     ("I agree, let's work together on the architecture design tomorrow.", "collaborative"),
@@ -97,6 +119,12 @@ SENTIMENT_DATASET = [
     ("I'll loop in the frontend lead so we can align on the schema changes.", "collaborative"),
     ("Let's combine both proposals into a single unified implementation plan.", "collaborative"),
     ("Totally on board with that direction, let's sync again on Thursday.", "collaborative"),
+    ("Let's work together to review the edge cases before we ship.", "collaborative"),
+    ("I can help pair on the backend tests while you finish the UI.", "collaborative"),
+    ("Let's align as a team on the final presentation slides.", "collaborative"),
+    ("Good suggestion, let's incorporate your feedback into the design doc.", "collaborative"),
+    ("We should coordinate with QA so everyone is on the same page.", "collaborative"),
+    ("Happy to jump on a quick call with you to debug that together.", "collaborative"),
 
     # urgent
     ("We have a critical bottleneck in production that is blocking all signups.", "urgent"),
@@ -111,6 +139,12 @@ SENTIMENT_DATASET = [
     ("Database lock contention is causing severe timeouts across the app.", "urgent"),
     ("If we don't resolve this latency issue today, the demo will fail.", "urgent"),
     ("Escalate this incident immediately, the primary cluster is degraded.", "urgent"),
+    ("Production is completely down and users cannot log in right now.", "urgent"),
+    ("This is a critical blocker that needs immediate attention.", "urgent"),
+    ("Severe memory leak detected, servers are crashing every ten minutes.", "urgent"),
+    ("We are missing the hard deadline unless we fix this bug immediately.", "urgent"),
+    ("High priority alert: payment webhooks are failing with 502 errors.", "urgent"),
+    ("Emergency rollback required before customer data is affected.", "urgent"),
 
     # neutral
     ("The meeting started at 10 AM with four participants on the call.", "neutral"),
@@ -125,4 +159,10 @@ SENTIMENT_DATASET = [
     ("The configuration file stores the host, port, and CORS origin settings.", "neutral"),
     ("We have five open tickets remaining in the current backlog.", "neutral"),
     ("That concludes the status update portion of today's meeting.", "neutral"),
+    ("The server listens on port 8000 for REST and WebSocket traffic.", "neutral"),
+    ("Next week's meeting is scheduled for Tuesday at 10 AM.", "neutral"),
+    ("The file size limit for audio uploads is fifty megabytes.", "neutral"),
+    ("We currently support Markdown, HTML, and JSON export formats.", "neutral"),
+    ("The frontend uses React 19 with Next.js 16 and Tailwind CSS.", "neutral"),
+    ("All database tables are initialized automatically on first startup.", "neutral"),
 ]

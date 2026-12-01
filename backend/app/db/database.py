@@ -307,5 +307,14 @@ class Database:
                 return [dict(r) for r in cursor.fetchall()]
         return await asyncio.to_thread(_sync)
 
+    async def clear_meeting_transcript(self, meeting_id: str) -> None:
+        """Clears all transcript segments and detected action items for a meeting."""
+        def _sync():
+            with self._get_connection() as conn:
+                conn.execute("DELETE FROM transcript_segments WHERE meeting_id = ?", (meeting_id,))
+                conn.execute("DELETE FROM action_items WHERE meeting_id = ?", (meeting_id,))
+                conn.commit()
+        return await asyncio.to_thread(_sync)
+
 db = Database()
 

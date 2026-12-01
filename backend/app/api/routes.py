@@ -83,6 +83,14 @@ async def delete_meeting(meeting_id: str):
         
     return {"status": "success", "message": f"Meeting '{meeting_id}' deleted."}
 
+@router.delete("/meetings/{meeting_id}/transcript")
+async def clear_meeting_transcript(meeting_id: str):
+    """Clears live transcript segments and action items for a meeting without deleting it."""
+    await db.clear_meeting_transcript(meeting_id)
+    manager.meeting_history[meeting_id] = []
+    manager.meeting_actions[meeting_id] = []
+    return {"status": "success", "message": f"Transcript cleared for '{meeting_id}'."}
+
 # ==========================================
 # Action Items Sub-routes
 # ==========================================
@@ -385,3 +393,27 @@ async def get_ml_metrics():
     """Returns cross-validation & retrieval evaluation metrics for all local ML models."""
     from app.ml.train_and_eval import evaluate_models
     return evaluate_models()
+
+@router.post("/ml/predict")
+async def predict_ml_inference(payload: RAGQueryRequest):
+    """Runs live local ML inference (action-item + sentiment) on any input utterance."""
+    from app.ml import action_classifier, sentiment_classifier
+
+    text = payload.query.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Input text cannot be empty")
+
+    is_action, action_prob = action_classifier.predict(text)
+    sentiment_label, sentiment_probs = sentiment_classifier.predict_segment(text)
+
+    return {
+        "text": text,
+        "action_item": {
+            "is_action": is_action,
+            "confidence": action_prob,
+        },
+        "sentiment": {
+            "label": sentiment_label,
+            "probabilities": {k: round(v, 4) for k, v in sentiment_probs.items()},
+        },
+    }

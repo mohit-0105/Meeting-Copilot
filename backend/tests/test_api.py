@@ -168,3 +168,9 @@ def test_ml_models_and_metrics():
     assert "action_item_classifier" in data
     assert "sentiment_classifier" in data
     assert "semantic_retriever" in data
+
+    pred_res = client.post("/api/ml/predict", json={"query": "I will send the updated budget report by Friday."})
+    assert pred_res.status_code == 200
+    pred_data = pred_res.json()
+    assert pred_data["action_item"]["is_action"] is True
+    assert "probabilities" in pred_data["sentiment"]

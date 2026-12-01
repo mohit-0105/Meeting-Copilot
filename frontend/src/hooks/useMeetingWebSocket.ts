@@ -135,6 +135,13 @@ export function useMeetingWebSocket({
     }
   }, []);
 
+  const clearLocalTranscript = useCallback(() => {
+    setSegments([]);
+    setInterimSegment(null);
+    setActionItems([]);
+    setNudge(null);
+  }, []);
+
   return {
     isConnected,
     segments,
@@ -146,5 +153,6 @@ export function useMeetingWebSocket({
     isAsking,
     sendAudioChunk,
     askCopilot,
+    clearLocalTranscript,
   };
 }

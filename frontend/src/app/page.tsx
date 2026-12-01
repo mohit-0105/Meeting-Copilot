@@ -7,11 +7,12 @@ import { ActionItem, MeetingSummary } from "../types/meeting";
 import PastMeetingsView from "../components/PastMeetingsView";
 import KnowledgeBaseView from "../components/KnowledgeBaseView";
 import AudioUploadView from "../components/AudioUploadView";
+import MLMetricsView from "../components/MLMetricsView";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
 export default function MeetingCopilot() {
-  const [currentView, setCurrentView] = useState<"meeting" | "past" | "recordings" | "knowledge">("meeting");
+  const [currentView, setCurrentView] = useState<"meeting" | "past" | "recordings" | "knowledge" | "ml">("meeting");
   const [meetingTitle, setMeetingTitle] = useState("Live Strategy Sync");
   const [meetingId, setMeetingId] = useState<string>("default_sync");
   const [queryInput, setQueryInput] = useState("");
@@ -31,6 +32,7 @@ export default function MeetingCopilot() {
     isAsking,
     sendAudioChunk,
     askCopilot,
+    clearLocalTranscript,
   } = useMeetingWebSocket({ meetingId });
 
   // Audio Recorder hook with 250ms timeslice for smooth real-time streaming
@@ -96,6 +98,18 @@ export default function MeetingCopilot() {
     window.open(`${API_BASE}/api/meetings/${meetingId}/export?format=${format}`, "_blank");
   };
 
+  // Handle Clear Mic / Transcript Logs
+  const handleClearTranscript = async () => {
+    clearLocalTranscript();
+    try {
+      await fetch(`${API_BASE}/api/meetings/${meetingId}/transcript`, {
+        method: "DELETE",
+      });
+    } catch (err) {
+      console.error("Failed to clear transcript:", err);
+    }
+  };
+
   // Dynamic speaker color assignment
   const getSpeakerColor = (speaker: string) => {
     const colors = [
@@ -157,6 +171,12 @@ export default function MeetingCopilot() {
               icon="🔍"
               active={currentView === "knowledge"}
               onClick={() => setCurrentView("knowledge")}
+            />
+            <NavItem
+              label="ML Models & Metrics"
+              icon="🧠"
+              active={currentView === "ml"}
+              onClick={() => setCurrentView("ml")}
             />
           </nav>
         </div>
@@ -302,6 +322,15 @@ export default function MeetingCopilot() {
               >
                 Test Chunk (Demo)
               </button>
+
+              <button
+                onClick={handleClearTranscript}
+                disabled={segments.length === 0 && !interimSegment && actionItems.length === 0}
+                className="px-3.5 py-2.5 bg-white border border-slate-300 text-slate-700 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300 rounded-lg text-sm font-medium transition disabled:opacity-40 disabled:cursor-not-allowed"
+                title="Clear transcript logs and action items for this meeting"
+              >
+                🗑️ Clear Logs
+              </button>
             </div>
 
             {micError && <span className="text-xs text-red-600 font-medium">{micError}</span>}
@@ -338,6 +367,12 @@ export default function MeetingCopilot() {
       {currentView === "knowledge" && (
         <main className="flex-1 flex flex-col bg-white min-w-0 border-r border-slate-200 shadow-sm z-10 overflow-y-auto">
           <KnowledgeBaseView apiBase={API_BASE} />
+        </main>
+      )}
+
+      {currentView === "ml" && (
+        <main className="flex-1 flex flex-col bg-white min-w-0 border-r border-slate-200 shadow-sm z-10 overflow-y-auto">
+          <MLMetricsView apiBase={API_BASE} />
         </main>
       )}
 
